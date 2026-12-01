@@ -1,0 +1,6 @@
+**/CMakeCache.txt
+**/CMakeFiles
+build
+checker
+abi-checker
+build_and_deploy.py

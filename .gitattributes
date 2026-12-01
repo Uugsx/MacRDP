@@ -1,0 +1,9 @@
+.gitattributes export-ignore
+.gitignore export-ignore
+.github export-ignore
+
+# MacRDP: движок FreeRDP — сторонний код; в статистике языков GitHub
+# учитывается только собственный код MacRDP.
+* linguist-vendored
+client/Mac/** -linguist-vendored
+cmake/PackageMacRDP.cmake -linguist-vendored
