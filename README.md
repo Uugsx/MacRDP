@@ -32,7 +32,7 @@
 - **One-click port check:** see whether a server is reachable before you sign in.
 - **Speed:** hardware H.264 decoding (RDPGFX/AVC), network auto-detection, a low-bandwidth profile for mobile internet and VPN.
 - **Display:** HiDPI/Retina, fit to window, resolution follows the window size, full screen.
-- **Resources:** shared clipboard and sound from the remote computer.
+- **Resources:** shared clipboard (text, images, and files and folders in both directions) and sound from the remote computer.
 - Light and dark themes, keyboard shortcuts (⌘N, ⌘F, ⌘D, ⌘R, ⌘S, ⌘,).
 
 ## Speed
