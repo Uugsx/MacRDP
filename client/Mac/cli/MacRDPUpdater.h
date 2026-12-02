@@ -1,4 +1,4 @@
-/* Проверка обновлений MacRDP через GitHub Releases (без автоустановки). */
+/* Проверка обновлений MacRDP через GitHub Releases (скачивание, проверка SHA-256, подмена приложения и перезапуск). */
 #import <Cocoa/Cocoa.h>
 
 @interface MacRDPUpdater : NSObject
