@@ -34,11 +34,16 @@ static void mac_set_view_size_for_dimensions(MRDPView *view, UINT32 desktopWidth
 @interface AppDelegate ()
 - (void)layoutEmbeddedView;
 - (void)presentConnectionDialog;
+- (BOOL)launchSessionProcessWithOptions:(NSDictionary *)options;
+- (void)newConnection:(id)sender;
 - (void)applyOptionsAndStartSession:(NSDictionary *)options;
 - (void)finishSessionWithError;
 - (void)resetSessionContext;
 - (void)resetSessionContextForRetry;
 @property(nonatomic, assign) BOOL isFromCommandLine;
+/* Child process that hosts exactly one session (started by the launcher). */
+@property(nonatomic, assign) BOOL isSessionChild;
+@property(nonatomic, assign) NSUInteger childSessionCount;
 @property(nonatomic, assign, getter=isShuttingDown) BOOL shuttingDown;
 @property(nonatomic, assign, getter=isSessionActive) BOOL sessionActive;
 @property(nonatomic, assign, getter=isErrorPresented) BOOL errorPresented;
@@ -508,6 +513,20 @@ static BOOL AppDelegateParseServerAddress(NSString *address, NSString **host, UI
 	mfContext *mfc;
 	_singleDelegate = self;
 	[self CreateContext];
+	if ([commandLineArguments containsObject:@"--macrdp-session"])
+	{
+		NSData *input = [[NSFileHandle fileHandleWithStandardInput] readDataToEndOfFile];
+		id parsed = [input length] ? [NSJSONSerialization JSONObjectWithData:input options:0 error:nil] : nil;
+		if (![parsed isKindOfClass:[NSDictionary class]])
+		{
+			[NSApp terminate:nil];
+			return;
+		}
+		self.isSessionChild = YES;
+		self.isFromCommandLine = YES;
+		[self applyOptionsAndStartSession:parsed];
+		return;
+	}
 	status = [self ParseCommandLineArguments];
 	mfc = (mfContext *)context;
 	WINPR_ASSERT(mfc);
@@ -534,13 +553,18 @@ static BOOL AppDelegateParseServerAddress(NSString *address, NSString **host, UI
 
 - (void)presentConnectionDialog
 {
+	if (self.isSessionChild)
+	{
+		[NSApp terminate:nil];
+		return;
+	}
 	self.sessionActive = NO;
 	self.errorPresented = NO;
 
 	[ConnectionDialog showWithCompletionHandler:^(BOOL connected, NSDictionary *options) {
 		if (!connected || ![options isKindOfClass:[NSDictionary class]])
 		{
-			if (!self.sessionActive && !self.isFromCommandLine)
+			if (!self.sessionActive && !self.isFromCommandLine && self.childSessionCount == 0)
 				[NSApp terminate:self];
 			return;
 		}
@@ -551,8 +575,92 @@ static BOOL AppDelegateParseServerAddress(NSString *address, NSString **host, UI
 			return;
 		}
 
+		/* Each connection runs in its own process so several desktops can be
+		 * open at once while this window keeps the profile list. */
+		if ([self launchSessionProcessWithOptions:options])
+		{
+			[self presentConnectionDialog];
+			return;
+		}
 		[self applyOptionsAndStartSession:options];
 	}];
+}
+
+- (BOOL)launchSessionProcessWithOptions:(NSDictionary *)options
+{
+	if (![NSJSONSerialization isValidJSONObject:options])
+		return NO;
+	NSData *payload = [NSJSONSerialization dataWithJSONObject:options options:0 error:nil];
+	NSString *exe = [[NSBundle mainBundle] executablePath];
+	if (!payload || !exe)
+		return NO;
+
+	NSTask *task = [[[NSTask alloc] init] autorelease];
+	NSPipe *pipe = [NSPipe pipe];
+	[task setExecutableURL:[NSURL fileURLWithPath:exe]];
+	[task setArguments:@[ @"--macrdp-session" ]];
+	[task setStandardInput:pipe];
+	AppDelegate *owner = self;
+	[task setTerminationHandler:^(NSTask *finished) {
+		(void)finished;
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (owner.childSessionCount > 0)
+				owner.childSessionCount -= 1;
+		});
+	}];
+	NSError *error = nil;
+	if (![task launchAndReturnError:&error])
+		return NO;
+	self.childSessionCount += 1;
+	/* Password travels over the pipe, never through argv. */
+	NSFileHandle *writer = [pipe fileHandleForWriting];
+	@try
+	{
+		[writer writeData:payload];
+	}
+	@catch (NSException *e)
+	{
+	}
+	[writer closeFile];
+	return YES;
+}
+
+- (void)newConnection:(id)sender
+{
+	(void)sender;
+	if (self.isSessionChild || self.isFromCommandLine)
+	{
+		/* Open another launcher window in a fresh process. */
+		NSString *exe = [[NSBundle mainBundle] executablePath];
+		if (!exe)
+			return;
+		NSTask *task = [[[NSTask alloc] init] autorelease];
+		[task setExecutableURL:[NSURL fileURLWithPath:exe]];
+		[task setArguments:@[]];
+		[task launchAndReturnError:nil];
+		return;
+	}
+	[self presentConnectionDialog];
+}
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag
+{
+	(void)sender;
+	if (!self.isSessionChild && !self.isFromCommandLine && !self.sessionActive && !flag)
+		[self presentConnectionDialog];
+	return YES;
+}
+
+- (NSMenu *)applicationDockMenu:(NSApplication *)sender
+{
+	(void)sender;
+	NSMenu *menu = [[[NSMenu alloc] init] autorelease];
+	NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:@"Новое подключение"
+	                                               action:@selector(newConnection:)
+	                                        keyEquivalent:@""] autorelease];
+	[item setTarget:self];
+	[menu addItem:item];
+	return menu;
 }
 
 - (void)applyOptionsAndStartSession:(NSDictionary *)options

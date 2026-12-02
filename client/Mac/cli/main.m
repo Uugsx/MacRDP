@@ -55,6 +55,11 @@ int main(int argc, char *argv[])
 		NSMenuItem *updateMenuItem = [[NSMenuItem alloc] initWithTitle:@"Проверить обновления…"
 		                                                        action:@selector(checkForUpdates:)
 		                                                 keyEquivalent:@""];
+		NSMenuItem *newConnItem = [[NSMenuItem alloc] initWithTitle:@"Новое подключение"
+		                                                    action:@selector(newConnection:)
+		                                             keyEquivalent:@"n"];
+		[appMenu addItem:newConnItem];
+		[appMenu addItem:[NSMenuItem separatorItem]];
 		[appMenu addItem:updateMenuItem];
 		[appMenu addItem:[NSMenuItem separatorItem]];
 		[appMenu addItem:quitMenuItem];
@@ -75,6 +80,7 @@ int main(int argc, char *argv[])
 		delegate.commandLineArguments = commandLineArguments;
 		[app setDelegate:delegate];
 		[updateMenuItem setTarget:delegate];
+		[newConnItem setTarget:delegate];
 
 		[app run];
 	}
