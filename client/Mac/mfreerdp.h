@@ -62,6 +62,7 @@ typedef struct
 	CLIPRDR_FORMAT* serverFormats;
 	CliprdrClientContext* cliprdr;
 	UINT32 clipboardCapabilities;
+	void* fileClip; /* состояние передачи файлов через буфер (ClipboardFiles.m) */
 
 	DispClientContext* disp;
 	BOOL disp_activated;

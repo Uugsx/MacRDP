@@ -102,6 +102,7 @@
 - (void)scheduleFramebufferUpdate:(NSRect)frameRect displayRect:(NSRect)displayRect;
 - (void)publishClipboardString:(NSString *)string;
 - (void)publishClipboardPNGData:(NSData *)data;
+- (void)publishClipboardFileURLs:(NSArray<NSURL *> *)urls;
 - (void)setCursor:(NSCursor *)cursor;
 - (void)setScrollOffset:(int)xOffset y:(int)yOffset w:(int)width h:(int)height;
 

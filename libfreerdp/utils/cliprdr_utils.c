@@ -128,7 +128,12 @@ static BOOL contains_dotdot(const WCHAR* path, size_t path_length)
 		if (tstlen < 2)
 			return FALSE;
 		if (tst[1] != '.')
+		{
+			/* Одиночная точка: сдвигаемся дальше, иначе цикл не завершится. */
+			tst += 1;
+			tstlen = path_length - WINPR_ASSERTING_INT_CAST(size_t, tst - path);
 			continue;
+		}
 
 		/* Filter .. sequences in file or directory names */
 		if ((tst == path) || (*(tst - 1) == L'/') || (*(tst - 1) == L'\\'))

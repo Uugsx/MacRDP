@@ -20,6 +20,7 @@
 
 #import "Clipboard.h"
 #import "MRDPView.h"
+#import "ClipboardFiles.h"
 
 static void mac_clipboard_lock(mfContext *mfc)
 {
@@ -58,6 +59,29 @@ int mac_cliprdr_send_client_format_list(CliprdrClientContext *cliprdr)
 	{
 		mac_clipboard_unlock(mfc);
 		return -1;
+	}
+
+	if (mac_cliprdr_files_local_active(mfc))
+	{
+		/* В буфере Mac лежат файлы: объявляем серверу список файлов и их содержимое. */
+		UINT32 groupId = 0;
+		UINT32 contentsId = 0;
+		const UINT32 idCount = mac_cliprdr_files_format_ids(mfc, &groupId, &contentsId);
+		if (idCount == 2)
+		{
+			CLIPRDR_FORMAT fileFormats[2] = WINPR_C_ARRAY_INIT;
+			fileFormats[0].formatId = groupId;
+			fileFormats[0].formatName = (char *)MAC_CLIP_FORMAT_FILE_GROUP;
+			fileFormats[1].formatId = contentsId;
+			fileFormats[1].formatName = (char *)MAC_CLIP_FORMAT_FILE_CONTENTS;
+			CLIPRDR_FORMAT_LIST fileList = WINPR_C_ARRAY_INIT;
+			fileList.common.msgType = CB_FORMAT_LIST;
+			fileList.numFormats = 2;
+			fileList.formats = fileFormats;
+			mfc->cliprdr->ClientFormatList(mfc->cliprdr, &fileList);
+			mac_clipboard_unlock(mfc);
+			return 1;
+		}
 	}
 
 	pFormatIds = nullptr;
@@ -171,7 +195,8 @@ static int mac_cliprdr_send_client_capabilities(CliprdrClientContext *cliprdr)
 	generalCapabilitySet.capabilitySetLength = 12;
 
 	generalCapabilitySet.version = CB_CAPS_VERSION_2;
-	generalCapabilitySet.generalFlags = CB_USE_LONG_FORMAT_NAMES;
+	generalCapabilitySet.generalFlags =
+	    CB_USE_LONG_FORMAT_NAMES | CB_STREAM_FILECLIP_ENABLED | CB_FILECLIP_NO_FILE_PATHS;
 
 	cliprdr->ClientCapabilities(cliprdr, &capabilities);
 
@@ -287,6 +312,20 @@ static UINT mac_cliprdr_server_format_list(CliprdrClientContext *cliprdr,
 
 	mac_cliprdr_send_client_format_list_response(cliprdr, TRUE);
 
+	for (UINT32 index = 0; index < mfc->numServerFormats; index++)
+
+	for (UINT32 index = 0; index < mfc->numServerFormats; index++)
+	{
+		if (mac_cliprdr_files_is_group_format(&mfc->serverFormats[index]))
+		{
+			/* На сервере скопированы файлы: запрашиваем их список, дальше загрузка. */
+			const UINT fileRc = mac_cliprdr_send_client_format_data_request(
+			    cliprdr, mfc->serverFormats[index].formatId);
+			mac_clipboard_unlock(mfc);
+			return fileRc;
+		}
+	}
+
 	uint32_t unicodeFormatId = 0;
 	uint32_t legacyTextFormatId = 0;
 	uint32_t dibFormatId = 0;
@@ -397,6 +436,11 @@ mac_cliprdr_server_format_data_request(CliprdrClientContext *cliprdr,
 	}
 
 	formatId = formatDataRequest->requestedFormatId;
+	if (mac_cliprdr_files_answer_format_request(cliprdr, formatId))
+	{
+		mac_clipboard_unlock(mfc);
+		return CHANNEL_RC_OK;
+	}
 	data = (BYTE *)ClipboardGetData(mfc->clipboard, formatId, &size);
 
 	response.common.msgFlags = CB_RESPONSE_OK;
@@ -472,6 +516,16 @@ mac_cliprdr_server_format_data_response(CliprdrClientContext *cliprdr,
 		return ERROR_INTERNAL_ERROR;
 	}
 
+	if (mac_cliprdr_files_is_group_format(format))
+	{
+		const UINT fileRc = mac_cliprdr_files_begin_download(
+		    cliprdr, formatDataResponse->requestedFormatData, formatDataResponse->common.dataLen);
+		if (mfc->clipboardRequestEvent)
+			(void)SetEvent(mfc->clipboardRequestEvent);
+		mac_clipboard_unlock(mfc);
+		return fileRc;
+	}
+
 	if (format->formatName)
 		formatId = ClipboardRegisterFormat(mfc->clipboard, format->formatName);
 	else
@@ -536,7 +590,7 @@ static UINT
 mac_cliprdr_server_file_contents_request(CliprdrClientContext *cliprdr,
                                          const CLIPRDR_FILE_CONTENTS_REQUEST *fileContentsRequest)
 {
-	return CHANNEL_RC_OK;
+	return mac_cliprdr_files_server_contents_request(cliprdr, fileContentsRequest);
 }
 
 /**
@@ -547,7 +601,7 @@ mac_cliprdr_server_file_contents_request(CliprdrClientContext *cliprdr,
 static UINT mac_cliprdr_server_file_contents_response(
     CliprdrClientContext *cliprdr, const CLIPRDR_FILE_CONTENTS_RESPONSE *fileContentsResponse)
 {
-	return CHANNEL_RC_OK;
+	return mac_cliprdr_files_server_contents_response(cliprdr, fileContentsResponse);
 }
 
 void mac_cliprdr_init(mfContext *mfc, CliprdrClientContext *cliprdr)
@@ -597,6 +651,7 @@ void mac_cliprdr_uninit(mfContext *mfc, CliprdrClientContext *cliprdr)
 	if (!mfc)
 		return;
 
+	mac_cliprdr_files_shutdown(mfc);
 	mac_clipboard_lock(mfc);
 	mfc->clipboardSync = FALSE;
 	mfc->requestedFormatId = 0;

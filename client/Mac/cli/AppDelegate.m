@@ -94,7 +94,10 @@ static void AppDelegateApplyPerformanceSettings(rdpSettings *settings, BOOL grap
 	 * не тратил обмен на заведомо неудачное согласование UDP. */
 	(void)freerdp_settings_set_bool(settings, FreeRDP_SupportMultitransport, FALSE);
 	(void)freerdp_settings_set_uint32(settings, FreeRDP_MultitransportFlags, 0);
-	(void)freerdp_settings_set_bool(settings, FreeRDP_NetworkAutoDetect, networkAutoDetect);
+	/* Флаг оставляем включённым всегда: Windows-серверы шлют RTT-запросы
+	 * независимо от выбранного типа соединения, а при выключенном флаге
+	 * FreeRDP считает это ошибкой протокола и рвёт сеанс ("Качество"). */
+	(void)freerdp_settings_set_bool(settings, FreeRDP_NetworkAutoDetect, TRUE);
 	(void)freerdp_settings_set_bool(settings, FreeRDP_FastPathInput, TRUE);
 	(void)freerdp_settings_set_bool(settings, FreeRDP_FastPathOutput, TRUE);
 	(void)freerdp_settings_set_bool(settings, FreeRDP_AutoReconnectionEnabled, TRUE);

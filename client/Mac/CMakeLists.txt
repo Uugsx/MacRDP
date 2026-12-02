@@ -34,6 +34,7 @@ set(OBJECTIVE_SOURCES
     MRDPView.m
     Keyboard.m
     Clipboard.m
+    ClipboardFiles.m
     CertificateDialog.m
     PasswordDialog.m
     MacRDPPerf.m

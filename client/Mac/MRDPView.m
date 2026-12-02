@@ -24,6 +24,7 @@
 #import "MRDPView.h"
 #import "MRDPCursor.h"
 #import "Clipboard.h"
+#import "ClipboardFiles.h"
 #import "PasswordDialog.h"
 #import "CertificateDialog.h"
 #import "MacRDPPerf.h"
@@ -793,6 +794,22 @@ static NSData *mac_clipboard_png_data_for_item(NSPasteboardItem *item)
 		[pasteboard setString:value forType:NSPasteboardTypeString];
 	});
 	[value release];
+}
+
+- (void)publishClipboardFileURLs:(NSArray<NSURL *> *)urls
+{
+	if ([urls count] == 0)
+		return;
+
+	NSArray<NSURL *> *copy = [urls copy];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSPasteboard *pasteboard = self->pasteboard_wr ? self->pasteboard_wr : [NSPasteboard generalPasteboard];
+		[pasteboard clearContents];
+		[pasteboard writeObjects:copy];
+		/* Не отправляем только что полученные файлы обратно серверу. */
+		self->pasteboard_changecount = (int)[pasteboard changeCount];
+	});
+	[copy release];
 }
 
 - (void)publishClipboardPNGData:(NSData *)data
@@ -1653,6 +1670,20 @@ static BOOL releaseFlagStates(rdpInput *input, UINT32 aKbdModFlags)
 		[self unlockClipboard];
 		return;
 	}
+
+	/* Файлы, скопированные в Finder, передаются серверу как список файлов. */
+	NSArray<NSURL *> *fileURLs = [pasteboard_rd
+	    readObjectsForClasses:@[ [NSURL class] ]
+	                  options:@{ NSPasteboardURLReadingFileURLsOnlyKey : @YES }];
+	if ([fileURLs count] > 0 && mac_cliprdr_files_set_local(clipboardContext, fileURLs))
+	{
+		ClipboardEmpty(clipboardContext->clipboard);
+		if (clipboardContext->clipboardSync && clipboardContext->cliprdr)
+			mac_cliprdr_send_client_format_list(clipboardContext->cliprdr);
+		[self unlockClipboard];
+		return;
+	}
+	mac_cliprdr_files_clear_local(clipboardContext);
 
 	item = [items objectAtIndex:0];
 	/**
