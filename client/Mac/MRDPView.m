@@ -1344,6 +1344,50 @@ static DWORD fixKeyCode(DWORD keyCode, unichar keyChar, enum APPLE_KEYBOARD_TYPE
 	kbdModFlags = modFlags;
 }
 
+/* Сочетания с ⌘, которые остаются за macOS и самим MacRDP (коды клавиш Apple). */
+static BOOL mac_is_reserved_command_key(unsigned short keyCode)
+{
+	enum
+	{
+		kMacKeyH = 0x04,
+		kMacKeyQ = 0x0C,
+		kMacKeyN = 0x2D,
+		kMacKeyM = 0x2E,
+		kMacKeyTab = 0x30,
+		kMacKeyGrave = 0x32
+	};
+
+	switch (keyCode)
+	{
+		case kMacKeyH:     /* скрыть приложение */
+		case kMacKeyQ:     /* выход */
+		case kMacKeyN:     /* список подключений */
+		case kMacKeyM:     /* свернуть окно */
+		case kMacKeyTab:   /* переключение приложений */
+		case kMacKeyGrave: /* переключение окон */
+			return YES;
+		default:
+			return NO;
+	}
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+	const NSEventModifierFlags flags =
+	    [event modifierFlags] & NSEventModifierFlagDeviceIndependentFlagsMask;
+
+	if (!is_connected || ([event type] != NSEventTypeKeyDown) ||
+	    !(flags & NSEventModifierFlagCommand) || ([[self window] firstResponder] != self) ||
+	    mac_is_reserved_command_key([event keyCode]))
+		return [super performKeyEquivalent:event];
+
+	/* macOS не присылает keyUp для сочетаний с ⌘, поэтому отпускание отправляем
+	 * сразу, иначе клавиша «залипает» на стороне Windows. */
+	[self keyDown:event];
+	[self keyUp:event];
+	return YES;
+}
+
 - (void)keyDown:(NSEvent *)event
 {
 	DWORD keyCode;
@@ -1456,8 +1500,10 @@ static BOOL updateFlagState(rdpInput *input, DWORD modFlags, DWORD aKbdModFlags,
 			break;
 
 		case NSEventModifierFlagCommand:
+			/* ⌘ работает как Ctrl (⌘C/⌘V/⌘Z… = Ctrl+C/V/Z… в Windows). Правый Ctrl,
+			 * чтобы одновременное нажатие с левым Ctrl не отпускало его раньше времени. */
 			name = "NSEventModifierFlagCommand";
-			scancode = RDP_SCANCODE_LWIN;
+			scancode = RDP_SCANCODE_RCONTROL;
 			break;
 
 		case NSEventModifierFlagNumericPad:
