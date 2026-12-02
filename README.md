@@ -33,6 +33,7 @@
 - **Speed:** hardware H.264 decoding (RDPGFX/AVC), network auto-detection, a low-bandwidth profile for mobile internet and VPN.
 - **Display:** HiDPI/Retina, fit to window, resolution follows the window size, full screen.
 - **Resources:** shared clipboard (text, images, and files and folders in both directions) and sound from the remote computer.
+- **Updates:** checks GitHub for a new version at launch (once a day) and from the MacRDP menu; it only tells you and opens the download page. Turn the launch check off: `defaults write FreeRDP.Mac MacRDPAutoUpdateCheck -bool NO`.
 - Light and dark themes, keyboard shortcuts (⌘N, ⌘F, ⌘D, ⌘R, ⌘S, ⌘,).
 
 ## Speed

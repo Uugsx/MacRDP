@@ -36,7 +36,7 @@ set(XIBS)
 
 set(SOURCES "")
 
-set(OBJECTIVE_SOURCES main.m AppDelegate.m ConnectionDialog.m KeychainStore.m MacRDPThumbnailStore.m RDPProfileImporter.m)
+set(OBJECTIVE_SOURCES main.m AppDelegate.m ConnectionDialog.m KeychainStore.m MacRDPThumbnailStore.m RDPProfileImporter.m MacRDPUpdater.m)
 
 list(APPEND SOURCES ${OBJECTIVE_SOURCES})
 

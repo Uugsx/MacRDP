@@ -7,6 +7,7 @@
 //
 
 #import "AppDelegate.h"
+#import "MacRDPUpdater.h"
 #import <mfreerdp.h>
 #import <mf_client.h>
 #import <MRDPView.h>
@@ -522,7 +523,13 @@ static BOOL AppDelegateParseServerAddress(NSString *address, NSString **host, UI
 	{
 		self.isFromCommandLine = NO;
 		[self presentConnectionDialog];
+		[MacRDPUpdater checkAutomatically];
 	}
+}
+
+- (void)checkForUpdates:(id)sender
+{
+	[MacRDPUpdater checkInteractively];
 }
 
 - (void)presentConnectionDialog

@@ -52,6 +52,11 @@ int main(int argc, char *argv[])
 		NSMenuItem *quitMenuItem = [[NSMenuItem alloc] initWithTitle:@"Quit MacRDP"
 		                                                      action:@selector(terminate:)
 		                                               keyEquivalent:@"q"];
+		NSMenuItem *updateMenuItem = [[NSMenuItem alloc] initWithTitle:@"Проверить обновления…"
+		                                                        action:@selector(checkForUpdates:)
+		                                                 keyEquivalent:@""];
+		[appMenu addItem:updateMenuItem];
+		[appMenu addItem:[NSMenuItem separatorItem]];
 		[appMenu addItem:quitMenuItem];
 		[appMenuItem setSubmenu:appMenu];
 
@@ -69,6 +74,7 @@ int main(int argc, char *argv[])
 		AppDelegate *delegate = [[AppDelegate alloc] init];
 		delegate.commandLineArguments = commandLineArguments;
 		[app setDelegate:delegate];
+		[updateMenuItem setTarget:delegate];
 
 		[app run];
 	}
