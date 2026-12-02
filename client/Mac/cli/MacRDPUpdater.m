@@ -239,11 +239,13 @@ static int MacRDPRun(NSString *tool, NSArray *args, NSString **output)
 			      return;
 		      }
 
-		      /* Подмена выполняется после выхода: приложение нельзя заменить на ходу. */
+		      /* Подмена выполняется после выхода: приложение нельзя заменить на ходу.
+		       * open -n: процессы открытых сеансов продолжают работать, и без -n macOS
+		       * лишь активирует один из них вместо запуска окна подключений. */
 		      NSString *script = @"while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done\n"
 		                         @"rm -rf \"$2\" && ditto \"$3\" \"$2\" && xattr -cr \"$2\"\n"
 		                         @"rm -rf \"$4\"\n"
-		                         @"open \"$2\"\n";
+		                         @"open -n \"$2\"\n";
 		      NSTask *helper = [[[NSTask alloc] init] autorelease];
 		      [helper setExecutableURL:[NSURL fileURLWithPath:@"/bin/sh"]];
 		      [helper setArguments:@[ @"-c", script, @"sh",
