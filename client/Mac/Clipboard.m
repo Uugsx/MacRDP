@@ -313,8 +313,6 @@ static UINT mac_cliprdr_server_format_list(CliprdrClientContext *cliprdr,
 	mac_cliprdr_send_client_format_list_response(cliprdr, TRUE);
 
 	for (UINT32 index = 0; index < mfc->numServerFormats; index++)
-
-	for (UINT32 index = 0; index < mfc->numServerFormats; index++)
 	{
 		if (mac_cliprdr_files_is_group_format(&mfc->serverFormats[index]))
 		{
@@ -432,7 +430,7 @@ mac_cliprdr_server_format_data_request(CliprdrClientContext *cliprdr,
 	if (!mfc->clipboard)
 	{
 		mac_clipboard_unlock(mfc);
-		return ERROR_INTERNAL_ERROR;
+		return CHANNEL_RC_OK;
 	}
 
 	formatId = formatDataRequest->requestedFormatId;
@@ -475,7 +473,7 @@ mac_cliprdr_server_format_data_response(CliprdrClientContext *cliprdr,
 	CLIPRDR_FORMAT *format = nullptr;
 	mfContext *mfc = (mfContext *)cliprdr->custom;
 	if (!mfc)
-		return ERROR_INTERNAL_ERROR;
+		return CHANNEL_RC_OK; /* не рвём сеанс из-за сбоя буфера */
 	mac_clipboard_lock(mfc);
 	MRDPView *view = (MRDPView *)mfc->view;
 	if (!view)
@@ -483,7 +481,7 @@ mac_cliprdr_server_format_data_response(CliprdrClientContext *cliprdr,
 		if (mfc->clipboardRequestEvent)
 			(void)SetEvent(mfc->clipboardRequestEvent);
 		mac_clipboard_unlock(mfc);
-		return ERROR_INTERNAL_ERROR;
+		return CHANNEL_RC_OK; /* не рвём сеанс из-за сбоя буфера */
 	}
 
 	if (formatDataResponse->common.msgFlags & CB_RESPONSE_FAIL)
@@ -491,7 +489,7 @@ mac_cliprdr_server_format_data_response(CliprdrClientContext *cliprdr,
 		if (mfc->clipboardRequestEvent)
 			(void)SetEvent(mfc->clipboardRequestEvent);
 		mac_clipboard_unlock(mfc);
-		return ERROR_INTERNAL_ERROR;
+		return CHANNEL_RC_OK; /* не рвём сеанс из-за сбоя буфера */
 	}
 
 	for (UINT32 index = 0; index < mfc->numServerFormats; index++)
@@ -505,7 +503,7 @@ mac_cliprdr_server_format_data_response(CliprdrClientContext *cliprdr,
 		if (mfc->clipboardRequestEvent)
 			(void)SetEvent(mfc->clipboardRequestEvent);
 		mac_clipboard_unlock(mfc);
-		return ERROR_INTERNAL_ERROR;
+		return CHANNEL_RC_OK; /* не рвём сеанс из-за сбоя буфера */
 	}
 
 	if (!mfc->clipboard)
@@ -513,7 +511,7 @@ mac_cliprdr_server_format_data_response(CliprdrClientContext *cliprdr,
 		if (mfc->clipboardRequestEvent)
 			(void)SetEvent(mfc->clipboardRequestEvent);
 		mac_clipboard_unlock(mfc);
-		return ERROR_INTERNAL_ERROR;
+		return CHANNEL_RC_OK; /* не рвём сеанс из-за сбоя буфера */
 	}
 
 	if (mac_cliprdr_files_is_group_format(format))
@@ -539,7 +537,7 @@ mac_cliprdr_server_format_data_response(CliprdrClientContext *cliprdr,
 		if (mfc->clipboardRequestEvent)
 			(void)SetEvent(mfc->clipboardRequestEvent);
 		mac_clipboard_unlock(mfc);
-		return ERROR_INTERNAL_ERROR;
+		return CHANNEL_RC_OK; /* не рвём сеанс из-за сбоя буфера */
 	}
 
 	if (mfc->clipboardRequestEvent)

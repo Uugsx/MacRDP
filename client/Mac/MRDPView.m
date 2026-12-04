@@ -792,6 +792,8 @@ static NSData *mac_clipboard_png_data_for_item(NSPasteboardItem *item)
 		NSArray *types = [NSArray arrayWithObject:NSPasteboardTypeString];
 		[pasteboard declareTypes:types owner:self];
 		[pasteboard setString:value forType:NSPasteboardTypeString];
+		/* Не отправляем только что полученный текст обратно серверу. */
+		self->pasteboard_changecount = (int)[pasteboard changeCount];
 	});
 	[value release];
 }
@@ -828,6 +830,7 @@ static NSData *mac_clipboard_png_data_for_item(NSPasteboardItem *item)
 		[pasteboard setData:pngData forType:NSPasteboardTypePNG];
 		if (tiffData)
 			[pasteboard setData:tiffData forType:NSPasteboardTypeTIFF];
+		self->pasteboard_changecount = (int)[pasteboard changeCount];
 	});
 	[pngData release];
 }
@@ -2799,6 +2802,16 @@ BOOL mac_desktop_resize(rdpContext *context)
 	[view scheduleFramebufferUpdate:NSMakeRect(0, 0, mfc->width, mfc->height)
 	                     displayRect:NSZeroRect];
 	[view unlockFramebuffer];
+
+	/* Новый буфер после смены размера пуст: просим сервер перерисовать экран целиком,
+	 * иначе часть картинки (например, половина) остаётся чёрной до обновления. */
+	if (context->update && context->update->RefreshRect &&
+	    freerdp_settings_get_bool(settings, FreeRDP_RefreshRect) && mfc->width > 0 &&
+	    mfc->height > 0 && mfc->width <= 0xFFFF && mfc->height <= 0xFFFF)
+	{
+		RECTANGLE_16 full = { 0, 0, (UINT16)mfc->width, (UINT16)mfc->height };
+		(void)context->update->RefreshRect(context, 1, &full);
+	}
 	EventArgsInit(&e, "mfreerdp");
 	e.width = freerdp_settings_get_uint32(settings, FreeRDP_DesktopWidth);
 	e.height = freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight);
