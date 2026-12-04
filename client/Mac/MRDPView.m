@@ -87,7 +87,69 @@ static BOOL mac_desktop_resize(rdpContext *context);
 
 static void input_activity_cb(freerdp *instance);
 
-static DWORD WINAPI mac_client_thread(void *param);
+static /* Обрыв без причины от сервера: выход/отключение пользователем и ошибки входа не считаются. */
+static BOOL mac_session_dropped(freerdp *instance)
+{
+	const UINT32 info = freerdp_error_info(instance);
+	if (info != ERRINFO_NONE && info != ERRINFO_SUCCESS)
+		return FALSE;
+	const UINT32 err = freerdp_get_last_error(instance->context);
+	switch (err)
+	{
+		case FREERDP_ERROR_AUTHENTICATION_FAILED:
+		case FREERDP_ERROR_INSUFFICIENT_PRIVILEGES:
+		case FREERDP_ERROR_CONNECT_CANCELLED:
+		case FREERDP_ERROR_CONNECT_LOGON_FAILURE:
+		case FREERDP_ERROR_CONNECT_ACCOUNT_LOCKED_OUT:
+		case FREERDP_ERROR_CONNECT_PASSWORD_EXPIRED:
+		case FREERDP_ERROR_CONNECT_PASSWORD_MUST_CHANGE:
+		case FREERDP_ERROR_CONNECT_CLIENT_REVOKED:
+			return FALSE;
+		default:
+			break;
+	}
+	return freerdp_settings_get_bool(instance->context->settings, FreeRDP_AutoReconnectionEnabled);
+}
+
+static void mac_reconnect_status(MRDPView *view, NSString *text)
+{
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSWindow *window = [view window];
+		if ([window respondsToSelector:@selector(setSubtitle:)])
+			window.subtitle = text ? text : @"";
+	});
+}
+
+/* Повторяет подключение с паузами, пока не получится, не кончатся попытки или не нажмут «Отключить». */
+static BOOL mac_reconnect_session(rdpContext *context, MRDPView *view)
+{
+	mfContext *mfc = (mfContext *)context;
+	freerdp *instance = context->instance;
+	UINT32 maxRetries = freerdp_settings_get_uint32(context->settings, FreeRDP_AutoReconnectMaxRetries);
+	if (maxRetries == 0)
+		maxRetries = 20;
+
+	[view setIs_connected:0];
+	for (UINT32 attempt = 1; attempt <= maxRetries; attempt++)
+	{
+		mac_reconnect_status(view, [NSString stringWithFormat:@"Нет связи. Переподключение… (%u/%u)",
+		                                                      attempt, maxRetries]);
+		/* Пауза 2 с, прерывается нажатием «Отключить». */
+		if (WaitForSingleObject(mfc->stopEvent, 2000) == WAIT_OBJECT_0)
+			return FALSE;
+		if (freerdp_reconnect(instance))
+		{
+			mac_reconnect_status(view, nil);
+			return TRUE;
+		}
+		if (!mac_session_dropped(instance))
+			break;
+	}
+	mac_reconnect_status(view, nil);
+	return FALSE;
+}
+
+DWORD WINAPI mac_client_thread(void *param);
 static void windows_to_apple_cords(int viewHeight, NSRect *r);
 static CGContextRef mac_create_bitmap_context(rdpContext *context);
 
@@ -950,6 +1012,9 @@ DWORD WINAPI mac_client_thread(void *param)
 
 		nCountBase = nCount;
 
+		BOOL stoppedByUser = FALSE;
+		for (;;)
+		{
 		while (!freerdp_shall_disconnect_context(instance->context))
 		{
 			nCount = nCountBase;
@@ -975,6 +1040,7 @@ DWORD WINAPI mac_client_thread(void *param)
 			if (rc == WAIT_OBJECT_0)
 			{
 				/* stop event triggered */
+				stoppedByUser = TRUE;
 				break;
 			}
 
@@ -990,6 +1056,15 @@ DWORD WINAPI mac_client_thread(void *param)
 					break;
 				}
 			}
+		}
+
+			/* Обрыв сети (без причины от сервера и без команды пользователя):
+			 * пробуем переподключиться, сеанс на сервере обычно сохраняется. */
+			if (stoppedByUser || !mac_session_dropped(instance))
+				break;
+			if (!mac_reconnect_session(context, view))
+				break;
+			[view setIs_connected:1];
 		}
 
 	disconnect:
