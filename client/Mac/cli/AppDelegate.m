@@ -1046,6 +1046,18 @@ static const size_t AppDelegateThumbnailMaxWidth = 640;
 	self.sessionActive = NO;
 	if (self.isFromCommandLine)
 	{
+		/* Сеанс завершился не по команде пользователя: объясняем причину, а не закрываемся молча. */
+		if (!self.isErrorPresented && self.context)
+		{
+			self.errorPresented = YES;
+			const UINT32 info = self.context->instance ? freerdp_error_info(self.context->instance)
+			                                             : ERRINFO_NONE;
+			NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+			alert.messageText = @"Сеанс завершён";
+			alert.informativeText = AppDelegateConnectionDiagnostic(self.context, nil, info);
+			[alert addButtonWithTitle:@"Закрыть"];
+			[alert runModal];
+		}
 		[NSApp terminate:nil];
 	}
 	else

@@ -1060,6 +1060,10 @@ DWORD WINAPI mac_client_thread(void *param)
 
 			/* Обрыв сети (без причины от сервера и без команды пользователя):
 			 * пробуем переподключиться, сеанс на сервере обычно сохраняется. */
+			NSLog(@"[MacRDP] Цикл сеанса завершён: stopByUser=%d shallDisconnect=%d errorInfo=0x%08X lastError=0x%08X (%{public}s)",
+			      stoppedByUser, freerdp_shall_disconnect_context(instance->context),
+			      freerdp_error_info(instance), freerdp_get_last_error(instance->context),
+			      freerdp_get_last_error_name(freerdp_get_last_error(instance->context)));
 			if (stoppedByUser || !mac_session_dropped(instance))
 				break;
 			if (!mac_reconnect_session(context, view))
